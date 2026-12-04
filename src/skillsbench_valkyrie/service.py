@@ -24,7 +24,6 @@ from uuid import uuid4
 
 import yaml  # type: ignore[import-untyped]
 from benchmark_service import (
-    BenchmarkService,
     DaytonaProviderConfig,
     ImageSource,
     Resources,
@@ -47,6 +46,7 @@ from benchmark_service.schemas import (
 )
 from benchmark_service.v1_schemas import V1Task
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from vals_benchmark_service import ValsBenchmarkService
 
 from .vals_helper import bounded_score, build_final_score_metadata
 
@@ -390,7 +390,7 @@ class TaskSpec:
         return float(value) if isinstance(value, int | float) else 600.0
 
 
-class SkillsBenchBenchmarkService(BenchmarkService):
+class SkillsBenchBenchmarkService(ValsBenchmarkService):
     """Valkyrie adapter for local SkillsBench task directories."""
 
     async def load_datasets(self) -> dict[str, dict[str, TaskSpec]]:

@@ -366,6 +366,12 @@ def test_requests_accept_daytona_v2_provider() -> None:
     assert isinstance(evaluate.sandbox_provider, DaytonaV2ProviderConfig)
 
 
+async def test_unlisted_tenant_cannot_access_dataset(skillsbench_root: Path) -> None:
+    service = await SkillsBenchBenchmarkService.create()
+
+    assert not await service.check_dataset_access("unlisted-tenant", "default")
+
+
 async def test_resume_uses_fresh_snapshot_sandbox_without_setup(
     skillsbench_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
