@@ -5,7 +5,8 @@ description = "Valkyrie benchmark-service adapter for SkillsBench"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "create-benchmark-service==0.41.1",
+    "create-benchmark-service==0.81.1",
+    "vals-benchmark-service==0.1.0",
     "pyyaml>=6.0.3",
 ]
 
@@ -42,4 +43,5 @@ required-version = ">=0.13.5"
 exclude-newer = "7 days"
 
 [tool.uv.sources]
-create-benchmark-service = { git = "https://github.com/vals-ai/create-benchmark-service.git", tag = "v0.41.1" }
+create-benchmark-service = { git = "https://github.com/vals-ai/Valkyrie.git", tag = "cbs-v0.81.1", subdirectory = "packages/create-benchmark-service" }
+vals-benchmark-service = { git = "https://github.com/vals-ai/Valkyrie.git", tag = "cbs-v0.81.1", subdirectory = "packages/vals-benchmark-service" }

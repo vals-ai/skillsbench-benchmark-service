@@ -2,11 +2,11 @@
 
 from fastapi import HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from benchmark_service import BenchmarkServiceApp
+from vals_benchmark_service import ValsBenchmarkServiceApp
 
 from skillsbench_valkyrie.service import SkillsBenchBenchmarkService
 
-app = BenchmarkServiceApp(SkillsBenchBenchmarkService)
+app = ValsBenchmarkServiceApp(SkillsBenchBenchmarkService)
 
 
 def _remove_route(path: str) -> None:
