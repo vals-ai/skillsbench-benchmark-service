@@ -11,6 +11,7 @@ import pytest
 
 from benchmark_service import (
     DaytonaProviderConfig,
+    DaytonaV2ProviderConfig,
     ImageSource,
     ModalProviderConfig,
     Sandbox,
@@ -21,7 +22,12 @@ from benchmark_service import (
     SnapshotSource,
 )
 from benchmark_service.sandbox.daytona import DaytonaSandbox
-from benchmark_service.schemas import EvaluateResponseRequest, StreamResultChunk
+from benchmark_service.schemas import (
+    EvaluateInstanceRequest,
+    EvaluateResponseRequest,
+    SetupTaskRequest,
+    StreamResultChunk,
+)
 from pydantic import ValidationError
 from skillsbench_valkyrie import service as service_module
 from skillsbench_valkyrie.service import (
@@ -49,7 +55,7 @@ class FakeSandbox(Sandbox):
         self.command_calls: list[tuple[str, str | None, float | None]] = []
         self.exec_error = exec_error
         self.command_error: Exception | None = command_error
-        self._sandbox = SimpleNamespace(labels={"Id": "originating-run"})
+        self.labels = {"Id": "originating-run"}
 
     @property
     def id(self) -> str:
@@ -115,7 +121,9 @@ class FakeProvider(SandboxProvider):
 
 
 def _daytona_config() -> DaytonaProviderConfig:
-    return DaytonaProviderConfig(DAYTONA_API_KEY="key", DAYTONA_API_URL="url", DAYTONA_TARGET="target")
+    return DaytonaProviderConfig(
+        DAYTONA_API_KEY="key", DAYTONA_API_URL="https://app.daytona.io/api", DAYTONA_TARGET="target"
+    )
 
 
 def _resume_sandbox_request() -> SandboxCreateRequest:
@@ -212,7 +220,8 @@ async def test_lists_and_retrieves_tasks(skillsbench_root: Path) -> None:
     assert response.resources.memory == 4
     assert response.resources.disk == 10
     assert response.agent_timeout == 120.0
-    assert response.model_dump(mode="json")["egress"] == {
+    egress = response.model_dump(mode="json")["egress"]
+    assert {key: egress[key] for key in ("setup_task", "run", "evaluation")} == {
         "setup_task": [], "run": "*", "evaluation": "*"
     }
 
@@ -345,6 +354,16 @@ async def test_non_daytona_evaluation_runs_without_retry_checkpoint(
     assert not any(chunk.type == "eval_resume_state" for chunk in chunks)
     assert isinstance(chunks[-1], StreamResultChunk)
     assert cast(dict[str, Any], chunks[-1].data)["score"] == 1.0
+
+
+def test_requests_accept_daytona_v2_provider() -> None:
+    provider = {"type": "daytona_v2", "DAYTONA_V2_API_KEY": "x"}
+    request = {"task_id": "hello-world", "instance_id": "i", "sandbox_provider": provider}
+    setup = SetupTaskRequest.model_validate(request)
+    evaluate = EvaluateInstanceRequest.model_validate(request)
+
+    assert isinstance(setup.sandbox_provider, DaytonaV2ProviderConfig)
+    assert isinstance(evaluate.sandbox_provider, DaytonaV2ProviderConfig)
 
 
 async def test_resume_uses_fresh_snapshot_sandbox_without_setup(
@@ -520,7 +539,7 @@ async def test_resume_sandbox_labels_preserve_originating_run_id(
 ) -> None:
     service = await SkillsBenchBenchmarkService.create()
     original = FakeSandbox()
-    original._sandbox = SimpleNamespace(labels={"Id": "originating-run-id"})
+    original.labels = {"Id": "originating-run-id"}
     checkpoint_stream = service.evaluate_instance("hello-world", original, dataset="default")
     checkpoint = await anext(checkpoint_stream)
     await checkpoint_stream.aclose()
@@ -659,13 +678,14 @@ async def test_snapshot_adapter_is_guarded_and_calls_daytona_hook() -> None:
         calls.append((name, timeout))
 
     sandbox = DaytonaSandbox(
-        cast(Any, SimpleNamespace(labels={}, created_at=None, _experimental_create_snapshot=create_snapshot))
+        cast(Any, SimpleNamespace(labels={}, created_at=None, _experimental_create_snapshot=create_snapshot)),
+        cast(Any, SimpleNamespace()),
     )
     await create_daytona_snapshot(sandbox, "snapshot")
 
     assert calls == [("snapshot", EVAL_SNAPSHOT_TIMEOUT_SECONDS)]
 
-    unsupported = DaytonaSandbox(cast(Any, SimpleNamespace(labels={}, created_at=None)))
+    unsupported = DaytonaSandbox(cast(Any, SimpleNamespace(labels={}, created_at=None)), cast(Any, SimpleNamespace()))
     with pytest.raises(SandboxError, match="does not support filesystem snapshots"):
         await create_daytona_snapshot(unsupported, "snapshot")
 
@@ -937,7 +957,8 @@ async def test_snapshot_janitor_uses_api_reachable_from_initial_sandbox(
                 created_at=None,
                 _sandbox_api=SimpleNamespace(api_client=object()),
             ),
-        )
+        ),
+        cast(Any, SimpleNamespace()),
     )
 
     await service_module.cleanup_expired_daytona_snapshots(
@@ -979,7 +1000,7 @@ async def test_failed_snapshot_creation_attempts_to_delete_partial_snapshot(
     )
 
     with pytest.raises(RuntimeError, match="snapshot timed out"):
-        await create_daytona_snapshot(DaytonaSandbox(cast(Any, inner)), "snapshot")
+        await create_daytona_snapshot(DaytonaSandbox(cast(Any, inner), cast(Any, SimpleNamespace())), "snapshot")
 
     assert removed == ["snapshot-id"]
 

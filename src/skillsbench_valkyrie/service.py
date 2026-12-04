@@ -142,8 +142,7 @@ def _resume_sandbox_name(state: EvalResumeState) -> str:
 
 
 def _sandbox_run_id(sandbox: Sandbox) -> str:
-    labels = getattr(getattr(sandbox, "_sandbox", None), "labels", None)
-    run_id = labels.get("Id") if isinstance(labels, dict) else None
+    run_id = (sandbox.labels or {}).get("Id")
     if not isinstance(run_id, str) or not run_id:
         raise ValueError("SkillsBench eval resume requires the originating sandbox Id label")
     return run_id
