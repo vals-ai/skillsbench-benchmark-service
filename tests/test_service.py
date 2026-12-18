@@ -8,6 +8,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi.testclient import TestClient
 
 from benchmark_service import (
     DaytonaProviderConfig,
@@ -30,6 +31,7 @@ from benchmark_service.schemas import (
 )
 from pydantic import ValidationError
 from skillsbench_valkyrie import service as service_module
+from skillsbench_valkyrie.main import app
 from skillsbench_valkyrie.service import (
     EVAL_SNAPSHOT_TIMEOUT_SECONDS,
     EvalResumeState,
@@ -224,6 +226,23 @@ async def test_lists_and_retrieves_tasks(skillsbench_root: Path) -> None:
     assert {key: egress[key] for key in ("setup_task", "run", "evaluation")} == {
         "setup_task": [], "run": "*", "evaluation": "*"
     }
+
+
+def test_run_egress_by_task_with_and_without_skills(skillsbench_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AUTH_REQUIRED", "false")
+    for folder in ("tasks", "tasks-extra"):
+        for task_id, flag in (("offline", "false"), ("research", "true")):
+            task = skillsbench_root / folder / task_id
+            task.mkdir()
+            (task / "instruction.md").write_text("Solve the task.", encoding="utf-8")
+            (task / "task.toml").write_text(f"[environment]\nallow_internet = {flag}\n", encoding="utf-8")
+
+    with TestClient(app) as client:
+        for dataset in ("default", "with-skills", "extra", "extra-with-skills"):
+            for task_id, expected in (("offline", ["dev.model-gateway.vals.ai"]), ("research", "*")):
+                response = client.get("/retrieve-task/", params={"dataset": dataset, "task_id": task_id})
+                assert response.status_code == 200, response.text
+                assert response.json()["egress"]["run"] == expected
 
 
 async def test_setup_default_does_not_inject_skills(skillsbench_root: Path) -> None:

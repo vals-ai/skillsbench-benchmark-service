@@ -32,6 +32,12 @@ The service currently exposes these datasets:
 `tasks-extra/` remains opt-in because many of those tasks require credentials,
 GPU resources, or external integrations.
 
+For `environment.allow_internet = false`, the run list starts with
+`dev.model-gateway.vals.ai`. Tracker does not pass its gateway URL to this
+service. If you use another gateway or a direct provider, include its hostname
+in the agent contract's `egress_allowlist`. Other tasks and verifiers retain
+open access.
+
 The SkillsBench task source is included as the `skillsbench/` git submodule.
 The service automatically discovers that submodule. To point at another checkout
 or mounted dataset, set:
