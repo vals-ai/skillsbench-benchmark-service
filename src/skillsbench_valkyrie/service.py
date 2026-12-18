@@ -437,8 +437,11 @@ class SkillsBenchBenchmarkService(ValsBenchmarkService):
         cwd = _task_cwd(task, entry)
 
         return RetrieveTaskResponse(
-            # Tasks fetch research sources; verifier scripts install task-specific packages.
-            egress=BenchmarkEgressPlan(setup_task=[], run="*", evaluation="*"),
+            egress=BenchmarkEgressPlan(
+                setup_task=[],
+                run=["dev.model-gateway.vals.ai"] if task.environment.get("allow_internet") is False else "*",
+                evaluation="*",
+            ),
             source=_sandbox_source(manifest, entry),
             problem_path=_problem_path(cwd),
             cwd=cwd,
