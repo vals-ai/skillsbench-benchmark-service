@@ -1136,3 +1136,14 @@ async def test_final_score_uses_mean_reward(skillsbench_root: Path) -> None:
     ]
     assert result.metadata["tasks"][1]["tags"] == ["algebra"]
     assert result.metadata["tasks"][2]["status"] == "error"
+
+
+def test_verifier_gets_the_task_env() -> None:
+    task = SimpleNamespace(task_id="hello-world", verifier={"env": {"REPO_ID": "a/b", "TOKEN": "${TOKEN}"}})
+    assert service_module._verifier_env(task) == {"REPO_ID": "a/b"}
+    assert "export REPO_ID=a/b; " in service_module._verifier_command("/tests", service_module._verifier_env(task))
+
+
+def test_simpo_verifier_searches_both_indexes() -> None:
+    task = SimpleNamespace(task_id="simpo-code-reproduction", verifier={})
+    assert service_module._verifier_env(task) == {"UV_INDEX_STRATEGY": "unsafe-best-match"}
