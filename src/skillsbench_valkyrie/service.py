@@ -76,6 +76,8 @@ EVAL_SANDBOX_AUTO_STOP_MINUTES = 15
 EVAL_SANDBOX_CREATE_TIMEOUT_SECONDS = 600
 # Bump when verifier execution or reward interpretation changes semantically.
 EVALUATOR_CONTRACT_VERSION = 1
+# uv stops at the first index that has a package; torch==2.1.2+cpu is only on the second one.
+VERIFIER_ENV_OVERRIDES = {"simpo-code-reproduction": {"UV_INDEX_STRATEGY": "unsafe-best-match"}}
 
 _WORKDIR_RE = re.compile(r"^\s*WORKDIR\s+(.+?)\s*$", re.IGNORECASE)
 
@@ -185,7 +187,7 @@ def _eval_task_contract_sha256(
             "cwd": cwd,
         },
         "verifier": {
-            "command": _verifier_command(task.remote_verifier_dir),
+            "command": _verifier_command(task.remote_verifier_dir, _verifier_env(task)),
             "remote_dir": task.remote_verifier_dir,
             "timeout_seconds": task.verifier_timeout,
             "tests_sha256": _tree_sha256(task.tests_dir),
@@ -605,7 +607,7 @@ class SkillsBenchBenchmarkService(ValsBenchmarkService):
         yield StreamMessageChunk(type="message", data=f"Evaluating SkillsBench task {task_id}")
         await sandbox.exec(f"mkdir -p {shlex.quote(VERIFIER_DIR)} {shlex.quote(TEST_LOGS_DIR)}")
 
-        test_cmd = _verifier_command(task.remote_verifier_dir)
+        test_cmd = _verifier_command(task.remote_verifier_dir, _verifier_env(task))
         verifier_error: str | None = None
         reward_error: str | None = None
         try:
@@ -882,10 +884,18 @@ def _string_list(value: Any) -> list[str]:
     return [str(item) for item in value]
 
 
-def _verifier_command(remote_verifier_dir: str) -> str:
+def _verifier_env(task: TaskSpec) -> dict[str, str]:
+    """The task's [verifier.env], without unfilled ${...} placeholders, plus our overrides."""
+    env = {key: str(value) for key, value in task.verifier.get("env", {}).items() if "${" not in str(value)}
+    return env | VERIFIER_ENV_OVERRIDES.get(task.task_id, {})
+
+
+def _verifier_command(remote_verifier_dir: str, env: dict[str, str]) -> str:
     script_path = posixpath.join(remote_verifier_dir, "test.sh")
+    exports = "".join(f"export {key}={shlex.quote(value)}; " for key, value in env.items())
     command = (
         "set -o pipefail; "
+        f"{exports}"
         f"mkdir -p {shlex.quote(VERIFIER_DIR)} {shlex.quote(TEST_LOGS_DIR)}; "
         f"{{ chmod +x {shlex.quote(script_path)} && {shlex.quote(script_path)}; }} "
         f"2>&1 | tee {shlex.quote(VERIFIER_OUTPUT_LOG)}"
